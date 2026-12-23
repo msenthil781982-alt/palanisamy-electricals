@@ -1,10 +1,21 @@
 const express = require('express');
 const { body } = require('express-validator');
-const { login, getMe, updateProfile, logout } = require('../controllers/authController');
+const { register, login, getMe, updateProfile, logout } = require('../controllers/authController');
 const { protect } = require('../middleware/auth');
 const validate = require('../middleware/validate');
 
 const router = express.Router();
+
+router.post(
+  '/register',
+  [
+    body('name').trim().notEmpty().withMessage('Full name is required'),
+    body('email').isEmail().withMessage('Please enter a valid email address'),
+    body('password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
+  ],
+  validate,
+  register
+);
 
 router.post(
   '/login',

@@ -2,6 +2,70 @@ const User = require('../models/User');
 const asyncHandler = require('../utils/asyncHandler');
 const generateToken = require('../utils/generateToken');
 
+// @desc    Register a new user account (first user becomes admin, subsequent users become staff)
+// @route   POST /api/auth/register
+// @access  Public
+const register = asyncHandler(async (req, res) => {
+  const { name, email, password, phone = '' } = req.body;
+  const normalizedEmail = email.toLowerCase().trim();
+
+  const existing = await User.findOne({ email: normalizedEmail });
+  if (existing) {
+    res.status(409);
+    throw new Error('An account with this email already exists.');
+  }
+
+  const userCount = await User.countDocuments();
+  const isFirstUser = userCount === 0;
+  const role = isFirstUser ? 'admin' : 'staff';
+
+  const user = await User.create({
+    name: name.trim(),
+    email: normalizedEmail,
+    password,
+    phone: typeof phone === 'string' ? phone.trim() : '',
+    role,
+    permissions: isFirstUser
+      ? {
+          canManageProducts: true,
+          canManageCategories: true,
+          canManageStock: true,
+          canManageSales: true,
+          canManageSuppliers: true,
+          canViewReports: true,
+        }
+      : {
+          canManageProducts: true,
+          canManageCategories: false,
+          canManageStock: true,
+          canManageSales: true,
+          canManageSuppliers: false,
+          canViewReports: true,
+        },
+    lastLogin: new Date(),
+  });
+
+  const token = generateToken(user._id);
+
+  res.status(201).json({
+    success: true,
+    message: isFirstUser
+      ? 'Admin account created successfully.'
+      : 'Account registered successfully.',
+    token,
+    user: {
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      phone: user.phone,
+      permissions: user.permissions,
+      lastLogin: user.lastLogin,
+      createdAt: user.createdAt,
+    },
+  });
+});
+
 // @desc    Authenticate user & get token
 // @route   POST /api/auth/login
 // @access  Public
@@ -113,5 +177,5 @@ const logout = asyncHandler(async (_req, res) => {
   });
 });
 
-module.exports = { login, getMe, updateProfile, logout };
+module.exports = { register, login, getMe, updateProfile, logout };
 

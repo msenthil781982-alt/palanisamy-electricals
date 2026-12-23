@@ -1,19 +1,22 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Eye, EyeOff, Lock, Mail, Zap, ShieldCheck, BarChart3, Layers, Sun, Moon } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, User, Phone, Zap, ShieldCheck, BarChart3, Layers, Sun, Moon } from 'lucide-react';
 import BrandLogo from '../assets/logo';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
 import { useToast } from '../hooks/useToast';
 
 export function LoginPage() {
+  const [mode, setMode] = useState('login'); // 'login' | 'register'
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPwd, setShowPwd] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const { login } = useAuth();
+  const { login, register } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const toast = useToast();
   const navigate = useNavigate();
@@ -21,9 +24,41 @@ export function LoginPage() {
 
   const from = location.state?.from?.pathname || '/';
 
+  const switchMode = (nextMode) => {
+    setMode(nextMode);
+    setError('');
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    if (mode === 'register') {
+      if (!name.trim() || !email.trim() || !password) {
+        setError('Please enter your name, email, and password.');
+        return;
+      }
+      if (password.length < 6) {
+        setError('Password must be at least 6 characters.');
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const user = await register({
+          name: name.trim(),
+          email: email.trim(),
+          password,
+          phone: phone.trim(),
+        });
+        toast.success(`Welcome, ${user.name}! Your account is ready.`);
+        navigate(from, { replace: true });
+      } catch (err) {
+        setError(err.friendlyMessage || 'Registration failed. Please try again.');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     if (!email.trim() || !password) {
       setError('Please enter both email and password.');
       return;
@@ -41,6 +76,7 @@ export function LoginPage() {
   };
 
   const fillDemo = (role) => {
+    setMode('login');
     if (role === 'admin') {
       setEmail('admin@palanisammy.com');
       setPassword('Admin@123');
@@ -128,13 +164,40 @@ export function LoginPage() {
       {/* Right Login Card */}
       <div className="flex-1 flex items-center justify-center p-6 sm:p-10 bg-slate-100 dark:bg-navy-950">
         <div className="w-full max-w-md energy-card p-7 sm:p-9 border-cyan-400/20">
-          <div className="mb-7">
+          <div className="mb-6">
             <h2 className="font-display font-bold text-2xl text-slate-900 dark:text-white">
-              Sign in to Dashboard
+              {mode === 'login' ? 'Sign in to Dashboard' : 'Create Account'}
             </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-              Access your inventory, billing counter, and reports.
+              {mode === 'login'
+                ? 'Access your inventory, billing counter, and reports.'
+                : 'Register a new account (first user becomes Admin).'}
             </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-navy-900 border border-slate-300/70 dark:border-navy-700 mb-5">
+            <button
+              type="button"
+              onClick={() => switchMode('login')}
+              className={`py-2 rounded-lg text-xs font-semibold transition-all ${
+                mode === 'login'
+                  ? 'bg-cyan-400 text-navy-950 shadow'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => switchMode('register')}
+              className={`py-2 rounded-lg text-xs font-semibold transition-all ${
+                mode === 'register'
+                  ? 'bg-cyan-400 text-navy-950 shadow'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              Register
+            </button>
           </div>
 
           {error && (
@@ -144,6 +207,40 @@ export function LoginPage() {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
+            {mode === 'register' && (
+              <>
+                <div>
+                  <label className="field-label">Full Name</label>
+                  <div className="relative">
+                    <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <input
+                      type="text"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Enter your full name"
+                      className="field-input pl-10"
+                      autoComplete="name"
+                      required
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="field-label">Phone Number (Optional)</label>
+                  <div className="relative">
+                    <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <input
+                      type="text"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="+91 98422 00000"
+                      className="field-input pl-10"
+                      autoComplete="tel"
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+
             <div>
               <label className="field-label">Email Address</label>
               <div className="relative">
@@ -168,9 +265,9 @@ export function LoginPage() {
                   type={showPwd ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
+                  placeholder={mode === 'register' ? 'Minimum 6 characters' : 'Enter your password'}
                   className="field-input pl-10 pr-10"
-                  autoComplete="current-password"
+                  autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                   required
                 />
                 <button
@@ -188,7 +285,13 @@ export function LoginPage() {
               disabled={submitting}
               className="btn-primary w-full py-3 mt-2"
             >
-              {submitting ? 'Authenticating...' : 'Sign In'}
+              {submitting
+                ? mode === 'register'
+                  ? 'Creating Account...'
+                  : 'Authenticating...'
+                : mode === 'register'
+                ? 'Create Account'
+                : 'Sign In'}
             </button>
           </form>
 

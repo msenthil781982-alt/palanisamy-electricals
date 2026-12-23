@@ -6,7 +6,7 @@ const morgan = require('morgan');
 const rateLimit = require('express-rate-limit');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
-const { connectDB } = require('./config/db');
+const { connectDB, isDBConnected } = require('./config/db');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 const { uploadsDir } = require('./middleware/upload');
 
@@ -23,10 +23,23 @@ const userRoutes = require('./routes/userRoutes');
 
 const app = express();
 
-// Security headers (allow cross-origin images for uploaded product photos)
+// Trust reverse proxy headers (required on Vercel / Render / Railway for express-rate-limit)
+app.set('trust proxy', 1);
+
+// Security headers (configured for joint React + API hosting with Google Fonts and image previews)
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: 'cross-origin' },
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", "'unsafe-inline'"],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+        fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+        imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+        connectSrc: ["'self'", 'https:'],
+      },
+    },
   })
 );
 
@@ -65,14 +78,39 @@ const authLimiter = rateLimit({
 // Serve uploaded product images
 app.use('/uploads', express.static(uploadsDir));
 
-// Health check
-app.get('/api/health', (_req, res) => {
+// Health check (does not require auth; reports live DB status)
+app.get('/api/health', async (_req, res) => {
+  let dbConnected = isDBConnected();
+  if (!dbConnected && process.env.MONGO_URI) {
+    try {
+      await connectDB();
+      dbConnected = isDBConnected();
+    } catch {
+      dbConnected = false;
+    }
+  }
   res.json({
     success: true,
     service: 'PALANISAMMY ELECTRICALS API',
     status: 'online',
+    database: dbConnected ? 'connected' : 'disconnected',
+    environment: process.env.VERCEL ? 'vercel-serverless' : process.env.NODE_ENV || 'development',
     timestamp: new Date().toISOString(),
   });
+});
+
+// Ensure MongoDB connection before handling API routes (essential for serverless cold starts)
+app.use('/api', async (req, res, next) => {
+  if (req.path === '/health') return next();
+  try {
+    await connectDB();
+    next();
+  } catch (err) {
+    res.status(503).json({
+      success: false,
+      message: 'Database connection failed. Please verify MONGO_URI and network access settings.',
+    });
+  }
 });
 
 // API Routes
@@ -91,7 +129,7 @@ app.use('/api/users', userRoutes);
 const clientDist = path.join(__dirname, '..', 'client', 'dist');
 app.use(express.static(clientDist));
 app.get('*', (req, res, next) => {
-  if (req.path.startsWith('/api/')) return next();
+  if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) return next();
   const indexHtml = path.join(clientDist, 'index.html');
   res.sendFile(indexHtml, (err) => {
     if (err) next();
@@ -104,7 +142,7 @@ app.use(errorHandler);
 const PORT = process.env.PORT || 5000;
 
 const start = async () => {
-  await connectDB();
+  await connectDB({ exitOnError: true });
   app.listen(PORT, () => {
     console.log(`PALANISAMMY ELECTRICALS server running on http://localhost:${PORT}`);
   });

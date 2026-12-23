@@ -2,9 +2,25 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 
-const uploadsDir = path.join(__dirname, '..', 'uploads');
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true });
+const os = require('os');
+
+const defaultUploadsDir = path.join(__dirname, '..', 'uploads');
+let uploadsDir = defaultUploadsDir;
+
+// On serverless platforms (e.g. Vercel), the project filesystem is read-only; use /tmp instead.
+if (process.env.VERCEL) {
+  uploadsDir = path.join(os.tmpdir(), 'palanisammy-uploads');
+}
+
+try {
+  if (!fs.existsSync(uploadsDir)) {
+    fs.mkdirSync(uploadsDir, { recursive: true });
+  }
+} catch {
+  uploadsDir = path.join(os.tmpdir(), 'palanisammy-uploads');
+  if (!fs.existsSync(uploadsDir)) {
+    fs.mkdirSync(uploadsDir, { recursive: true });
+  }
 }
 
 const storage = multer.diskStorage({

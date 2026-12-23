@@ -1,6 +1,13 @@
 import axios from 'axios';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
+const normalizeApiBase = (rawUrl) => {
+  const trimmed = (rawUrl || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return '/api';
+  if (trimmed === '/api' || trimmed.endsWith('/api')) return trimmed;
+  return `${trimmed}/api`;
+};
+
+const API_BASE = normalizeApiBase(import.meta.env.VITE_API_URL);
 
 const api = axios.create({
   baseURL: API_BASE,
@@ -19,18 +26,21 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     const status = error.response?.status;
-    const isLoginRequest = error.config?.url?.includes('/auth/login');
-    if (status === 401 && !isLoginRequest) {
+    const isAuthRequest =
+      error.config?.url?.includes('/auth/login') ||
+      error.config?.url?.includes('/auth/register');
+    if (status === 401 && !isAuthRequest) {
       localStorage.removeItem('pe_token');
       localStorage.removeItem('pe_user');
       if (window.location.pathname !== '/login') {
         window.dispatchEvent(new Event('pe:unauthorized'));
       }
     }
-    const message =
-      error.response?.data?.message ||
-      error.message ||
-      'An unexpected error occurred. Please try again.';
+    const serverMessage = error.response?.data?.message;
+    let message = serverMessage || error.message || 'An unexpected error occurred. Please try again.';
+    if (!serverMessage && status === 404) {
+      message = `API endpoint not found (404): ${API_BASE}${error.config?.url || ''}. Verify backend deployment and API URL configuration.`;
+    }
     error.friendlyMessage = message;
     return Promise.reject(error);
   }
@@ -88,8 +98,12 @@ export const formatDateTime = (value) => {
 export const getImageUrl = (path) => {
   if (!path) return '';
   if (path.startsWith('http') || path.startsWith('data:')) return path;
-  const origin = import.meta.env.VITE_MEDIA_URL || '';
-  return `${origin}${path}`;
+  const mediaOrigin = (import.meta.env.VITE_MEDIA_URL || '').trim().replace(/\/+$/, '');
+  if (mediaOrigin) return `${mediaOrigin}${path}`;
+  if (API_BASE.startsWith('http')) {
+    return `${API_BASE.replace(/\/api$/, '')}${path}`;
+  }
+  return path;
 };
 
 export default api;

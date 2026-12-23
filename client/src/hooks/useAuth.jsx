@@ -63,6 +63,16 @@ export function AuthProvider({ children }) {
     return loggedUser;
   };
 
+  const register = async ({ name, email, password, phone }) => {
+    const res = await api.post('/auth/register', { name, email, password, phone });
+    const { token: newToken, user: registeredUser } = res.data;
+    localStorage.setItem('pe_token', newToken);
+    localStorage.setItem('pe_user', JSON.stringify(registeredUser));
+    setToken(newToken);
+    setUser(registeredUser);
+    return registeredUser;
+  };
+
   const logout = async () => {
     try {
       await api.post('/auth/logout');
@@ -96,6 +106,7 @@ export function AuthProvider({ children }) {
         isAdmin: user?.role === 'admin',
         can,
         login,
+        register,
         logout,
         refreshUser,
       }}
